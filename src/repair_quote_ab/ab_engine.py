@@ -1,7 +1,8 @@
-"""Top-level orchestrator wiring all 8 independent A/B routing, guardrail, and ledger subsystems."""
+"""Top-level orchestrator wiring all 9 independent A/B routing, guardrail, pricing, and ledger subsystems."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import uuid
@@ -14,6 +15,11 @@ from repair_quote_ab.quote_oos_probe.contracts import OosPolicy, OosProbeInput
 from repair_quote_ab.quote_oos_probe.service import QuoteOosProbeService
 from repair_quote_ab.quote_ortho_matrix.contracts import ArbitrationInput, ExperimentRule
 from repair_quote_ab.quote_ortho_matrix.service import QuoteOrthoMatrixService
+from repair_quote_ab.quote_price_margin.contracts import PricingPolicy
+from repair_quote_ab.quote_price_margin.service import (
+    QuotePriceMarginService,
+    matched_rule_pricing,
+)
 from repair_quote_ab.repair_ab_ledger.service import RepairAbLedgerService
 from repair_quote_ab.repair_req_router.contracts import LayerDefinition
 from repair_quote_ab.repair_req_router.service import RepairReqRouterService
@@ -72,11 +78,13 @@ class RepairQuoteABEngine:
             policy=OosPolicy.from_mapping(policy.get("oos_policy", {}))
         )
         self.ledger = RepairAbLedgerService(self.store)
+        self.pricing = QuotePriceMarginService(self.store)
         self.registry = QuoteExpRegistryService(
             store=self.store,
             matrix_service=self.matrix,
             breaker_service=self.breaker,
             ledger_service=self.ledger,
+            pricing_service=self.pricing,
         )
         self.registry.bootstrap_if_empty(policy=policy, layers=layers)
 
@@ -95,13 +103,73 @@ class RepairQuoteABEngine:
         rules = [ExperimentRule.from_mapping(r) for r in rev.layers.get("rules", [])]
         return rev.config_hash, rev.policy, layer_defs, rules
 
+    def _price_decision(
+        self,
+        req_norm: Any,
+        decision: Any,
+        config_hash: str,
+        policy: dict[str, Any],
+        decision_id: str,
+        decision_mode: str = "EXPERIMENT",
+    ) -> dict[str, Any]:
+        """Price the winning arbitration with budget-safe subsidy reservation and snapshot replay."""
+        pricing_policy = PricingPolicy.from_mapping(policy.get("pricing_policy", {}))
+        rules = matched_rule_pricing(decision.to_dict() if hasattr(decision, "to_dict") else decision)
+        if not rules:
+            experiment_id = "exp_baseline_safe"
+        else:
+            experiment_id = rules[0].experiment_id
+
+        record = self.pricing.quote_and_reserve(
+            ticket_id=req_norm.ticket_id,
+            base_quote_cents=req_norm.base_quote_cents,
+            parts_cost_cents=req_norm.estimated_parts_cents,
+            warranty_status=req_norm.warranty_status,
+            rules=rules,
+            experiment_id=experiment_id,
+            config_hash=config_hash,
+            mode=decision_mode,
+            policy=pricing_policy,
+            decision_id=decision_id,
+        )
+        snapshot = dict(record.snapshot)
+        snapshot["decision_id"] = decision_id
+        snapshot["replayed"] = record.replayed
+        return {
+            "ticket_id": record.ticket_id,
+            "experiment_id": record.experiment_id,
+            "status_code": record.status_code,
+            "base_quote_cents": record.base_quote_cents,
+            "parts_cost_cents": record.parts_cost_cents,
+            "strategy_price_cents": record.strategy_price_cents,
+            "nominal_discount_cents": record.nominal_discount_cents,
+            "discount_cents": record.discount_cents,
+            "recommended_quote_cents": record.recommended_quote_cents,
+            "margin_cents": record.margin_cents,
+            "margin_floor_cents": record.margin_floor_cents,
+            "deficit_cents": record.deficit_cents,
+            "subsidy_cents": record.subsidy_cents,
+            "budget_before_cents": record.budget_before_cents,
+            "budget_after_cents": record.budget_after_cents,
+            "discount_compressed": record.discount_compressed,
+            "replayed": record.replayed,
+            "reservation_id": record.reservation_id,
+            "config_hash": record.config_hash,
+            "snapshot": snapshot,
+        }
+
+    def _decision_id_for(self, ticket_id: str, config_hash: str = "") -> str:
+        """Decision ids depend only on the ticket so retries stay idempotent across revisions."""
+        digest = hashlib.sha256(ticket_id.encode("utf-8")).hexdigest()
+        return f"dec-{digest[:12]}"
+
     def decide_quote(
         self,
         raw_request: dict[str, Any],
         force_emergency_stop: bool = False,
         persist_ledger: bool = True,
     ) -> dict[str, Any]:
-        """Execute full validation, OOD rejection, orthogonal arbitration, and ledger recording."""
+        """Execute validation, OOD rejection, orthogonal arbitration, pricing, and ledger recording."""
         config_hash, policy, layer_defs, rules = self._active_layers_and_rules()
         routed = self.router.route_request(raw_request, layer_defs)
         req_norm = routed.request
@@ -130,6 +198,7 @@ class RepairQuoteABEngine:
                 "quote_strategy": "STANDARD_LABOR_PLUS_PARTS",
                 "winning_variant": "control_standard_quote",
                 "fallback_used": True,
+                "price": None,
             }
 
         oos_policy = OosPolicy.from_mapping(policy.get("oos_policy", {}))
@@ -147,8 +216,16 @@ class RepairQuoteABEngine:
         )
 
         if oos_diag.is_ood or oos_diag.is_polluted:
-            decision_id = f"dec-{uuid.uuid4().hex[:12]}"
+            decision_id = self._decision_id_for(req_norm.ticket_id, config_hash)
             bucket_map = {k: v.bucket_id for k, v in routed.assignments.items()}
+            price_snapshot = self._price_decision(
+                req_norm,
+                [],
+                config_hash,
+                policy,
+                decision_id,
+                decision_mode="MANUAL",
+            )
             if persist_ledger:
                 self.ledger.record_decision(
                     decision_id=decision_id,
@@ -160,6 +237,7 @@ class RepairQuoteABEngine:
                     fallback_used=True,
                     ood_rejected=True,
                     config_hash=config_hash,
+                    price_snapshot=price_snapshot,
                 )
             return {
                 "decision_id": decision_id,
@@ -171,6 +249,7 @@ class RepairQuoteABEngine:
                 "quote_strategy": "FORCE_BASELINE_MANUAL_QUOTE",
                 "winning_variant": "manual_quote_fallback",
                 "fallback_used": True,
+                "price": price_snapshot,
             }
 
         bucket_map = {k: v.bucket_id for k, v in routed.assignments.items()}
@@ -185,7 +264,21 @@ class RepairQuoteABEngine:
             force_emergency_stop=force_emergency_stop,
         )
         decision = self.matrix.arbitrate(arb_input, rules, config_hash=config_hash)
-        decision_id = f"dec-{uuid.uuid4().hex[:12]}"
+        decision_id = self._decision_id_for(req_norm.ticket_id, config_hash)
+
+        mode = (
+            "REFERENCE"
+            if decision.primary_domain_type in {"GLOBAL_EMERGENCY_STOP", "BASELINE_FALLBACK"}
+            else "EXPERIMENT"
+        )
+        price_snapshot = self._price_decision(
+            req_norm,
+            decision,
+            config_hash,
+            policy,
+            decision_id,
+            decision_mode=mode,
+        )
         if persist_ledger:
             self.ledger.record_decision(
                 decision_id=decision_id,
@@ -197,6 +290,7 @@ class RepairQuoteABEngine:
                 fallback_used=decision.fallback_used,
                 ood_rejected=False,
                 config_hash=config_hash,
+                price_snapshot=price_snapshot,
             )
 
         return {
@@ -209,7 +303,12 @@ class RepairQuoteABEngine:
             "quote_strategy": decision.quote_strategy,
             "winning_variant": decision.primary_variant_id,
             "fallback_used": decision.fallback_used,
+            "price": price_snapshot,
         }
+
+    def reconcile_quote(self, decision_id: str) -> dict[str, Any]:
+        """Recompute a historical quote from its recorded per-layer effective amounts."""
+        return self.pricing.reconcile_decision(decision_id).to_dict()
 
     def evaluate_guardrail_and_maybe_rollback(
         self,

@@ -52,7 +52,8 @@ CREATE TABLE IF NOT EXISTS ab_decisions (
     config_hash TEXT NOT NULL,
     prev_hash TEXT NOT NULL,
     entry_hash TEXT NOT NULL,
-    created_at_utc TEXT NOT NULL
+    created_at_utc TEXT NOT NULL,
+    price_snapshot_json TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE IF NOT EXISTS breaker_vouchers (
@@ -67,6 +68,30 @@ CREATE TABLE IF NOT EXISTS breaker_vouchers (
     config_hash TEXT NOT NULL,
     prev_hash TEXT NOT NULL,
     voucher_hash TEXT NOT NULL,
+    created_at_utc TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS subsidy_budgets (
+    experiment_id TEXT PRIMARY KEY,
+    seeded_cents INTEGER NOT NULL,
+    consumed_cents INTEGER NOT NULL,
+    config_hash TEXT NOT NULL,
+    updated_at_utc TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS price_reservations (
+    seq_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticket_id TEXT NOT NULL UNIQUE,
+    decision_id TEXT NOT NULL UNIQUE,
+    experiment_id TEXT NOT NULL,
+    status_code TEXT NOT NULL,
+    config_hash TEXT NOT NULL,
+    recommended_quote_cents INTEGER NOT NULL,
+    subsidy_cents INTEGER NOT NULL,
+    margin_cents INTEGER NOT NULL,
+    snapshot_json TEXT NOT NULL,
+    prev_hash TEXT NOT NULL,
+    entry_hash TEXT NOT NULL,
     created_at_utc TEXT NOT NULL
 );
 """
@@ -93,8 +118,20 @@ class SqliteABStore:
         conn = self.connect()
         try:
             conn.executescript(SCHEMA_SQL)
+            self._migrate_legacy_columns(conn)
         finally:
             conn.close()
+
+    @staticmethod
+    def _migrate_legacy_columns(conn: sqlite3.Connection) -> None:
+        """Add pricing columns to databases created before the pricing layer existed."""
+        columns = {
+            str(row["name"]) for row in conn.execute("PRAGMA table_info(ab_decisions)").fetchall()
+        }
+        if "price_snapshot_json" not in columns:
+            conn.execute(
+                "ALTER TABLE ab_decisions ADD COLUMN price_snapshot_json TEXT NOT NULL DEFAULT '{}'"
+            )
 
     @contextmanager
     def begin_immediate(self) -> Iterator[sqlite3.Connection]:

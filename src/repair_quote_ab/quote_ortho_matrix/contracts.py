@@ -32,9 +32,14 @@ class ExperimentRule:
     city_tiers: tuple[str, ...] = ()
     priority_boost: int = 0
     enabled: bool = True
+    # Signed basis points applied to the base quote (e.g. -1000 == -10%).
+    price_adjustment_bps: int = 0
+    # Positive basis points of the extended-warranty discount granted by this matched rule.
+    extended_warranty_discount_bps: int = 0
 
     @classmethod
     def from_mapping(cls, raw: dict[str, Any]) -> ExperimentRule:
+        pricing = raw.get("pricing") or {}
         return cls(
             rule_id=str(raw["rule_id"]),
             experiment_id=str(raw.get("experiment_id", raw["rule_id"])),
@@ -51,6 +56,15 @@ class ExperimentRule:
             city_tiers=tuple(str(x).upper() for x in (raw.get("city_tiers") or ())),
             priority_boost=int(raw.get("priority_boost", 0)),
             enabled=bool(raw.get("enabled", True)),
+            price_adjustment_bps=int(
+                pricing.get("price_adjustment_bps", raw.get("price_adjustment_bps", 0))
+            ),
+            extended_warranty_discount_bps=int(
+                pricing.get(
+                    "extended_warranty_discount_bps",
+                    raw.get("extended_warranty_discount_bps", 0),
+                )
+            ),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -120,6 +134,12 @@ class ArbitrationDecision:
     fallback_used: bool = False
     config_hash: str = ""
     cache_rebuilt: bool = False
+    # Primary rule first, then the surviving orthogonal layers, in deterministic order.
+    matched_rules: tuple[dict[str, Any], ...] = ()
+
+    def effective_layer_outcomes(self) -> tuple[dict[str, Any], ...]:
+        """Return per-layer effective variant/strategy, primary domain first."""
+        return tuple(dict(item) for item in self.matched_rules)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -137,4 +157,5 @@ class ArbitrationDecision:
             "fallback_used": self.fallback_used,
             "config_hash": self.config_hash,
             "cache_rebuilt": self.cache_rebuilt,
+            "matched_rules": [dict(item) for item in self.matched_rules],
         }

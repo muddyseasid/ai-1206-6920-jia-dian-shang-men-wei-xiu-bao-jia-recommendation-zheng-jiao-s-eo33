@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from repair_quote_ab.quote_ortho_matrix.service import QuoteOrthoMatrixService
+from repair_quote_ab.quote_price_margin.service import QuotePriceMarginService
 from repair_quote_ab.repair_ab_ledger.service import RepairAbLedgerService
 from repair_quote_ab.rework_breaker_gate.service import ReworkBreakerGateService
 from repair_quote_ab.sqlite_store import SqliteABStore
@@ -41,21 +42,26 @@ class QuoteExpRegistryService:
         matrix_service: QuoteOrthoMatrixService | None = None,
         breaker_service: ReworkBreakerGateService | None = None,
         ledger_service: RepairAbLedgerService | None = None,
+        pricing_service: QuotePriceMarginService | None = None,
     ) -> None:
         self.store = store
         self._matrix_service = matrix_service
         self._breaker_service = breaker_service
         self._ledger_service = ledger_service
+        self._pricing_service = pricing_service
 
     def bind_downstream(
         self,
         matrix_service: QuoteOrthoMatrixService,
         breaker_service: ReworkBreakerGateService,
         ledger_service: RepairAbLedgerService,
+        pricing_service: QuotePriceMarginService | None = None,
     ) -> None:
         self._matrix_service = matrix_service
         self._breaker_service = breaker_service
         self._ledger_service = ledger_service
+        if pricing_service is not None:
+            self._pricing_service = pricing_service
 
     def _broadcast_invalidation(self, new_config_hash: str, policy: dict[str, Any]) -> tuple[str, ...]:
         invalidated: list[str] = []
@@ -69,6 +75,11 @@ class QuoteExpRegistryService:
         if self._ledger_service is not None:
             self._ledger_service.invalidate_config(new_config_hash)
             invalidated.append("repair_ab_ledger")
+        if self._pricing_service is not None:
+            self._pricing_service.invalidate_config(
+                new_config_hash, new_policy=policy.get("pricing_policy")
+            )
+            invalidated.append("quote_price_margin")
         return tuple(invalidated)
 
     def bootstrap_if_empty(

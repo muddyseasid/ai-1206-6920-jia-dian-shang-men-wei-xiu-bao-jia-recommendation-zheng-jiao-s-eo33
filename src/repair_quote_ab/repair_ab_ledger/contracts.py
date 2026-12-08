@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 
@@ -22,9 +22,12 @@ class DecisionVoucher:
     prev_hash: str
     entry_hash: str
     created_at_utc: str
+    price_snapshot: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        data["price_snapshot"] = dict(self.price_snapshot)
+        return data
 
 
 @dataclass(frozen=True)

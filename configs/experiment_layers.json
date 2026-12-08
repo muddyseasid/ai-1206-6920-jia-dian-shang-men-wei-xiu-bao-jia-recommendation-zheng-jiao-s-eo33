@@ -41,7 +41,10 @@
       "warranty_filters": [],
       "city_tiers": [],
       "priority_boost": 0,
-      "enabled": true
+      "enabled": true,
+      "pricing": {
+        "price_adjustment_bps": 0
+      }
     },
     {
       "rule_id": "rule_mutex_tiered_flat_quote",
@@ -54,11 +57,25 @@
       "bucket_end": 500,
       "start_utc": "2026-10-01T00:00:00Z",
       "end_utc": "2026-12-31T00:00:00Z",
-      "fault_filters": ["COMPRESSOR_FAILURE", "INVERTER_BOARD_FAULT", "REFRIGERANT_LEAK"],
-      "warranty_filters": ["OUT_OF_WARRANTY", "EXTENDED_WARRANTY"],
-      "city_tiers": ["T1", "T2"],
+      "fault_filters": [
+        "COMPRESSOR_FAILURE",
+        "INVERTER_BOARD_FAULT",
+        "REFRIGERANT_LEAK"
+      ],
+      "warranty_filters": [
+        "OUT_OF_WARRANTY",
+        "EXTENDED_WARRANTY"
+      ],
+      "city_tiers": [
+        "T1",
+        "T2"
+      ],
       "priority_boost": 10,
-      "enabled": true
+      "enabled": true,
+      "pricing": {
+        "price_adjustment_bps": -1200,
+        "extended_warranty_discount_bps": 500
+      }
     },
     {
       "rule_id": "rule_mutex_tradein_nudge",
@@ -71,11 +88,23 @@
       "bucket_end": 850,
       "start_utc": "2026-10-01T00:00:00Z",
       "end_utc": "2026-12-31T00:00:00Z",
-      "fault_filters": ["DRUM_BEARING_NOISE", "HEATING_ELEMENT_FAULT"],
-      "warranty_filters": ["OUT_OF_WARRANTY"],
-      "city_tiers": ["T1", "T2", "T3"],
+      "fault_filters": [
+        "DRUM_BEARING_NOISE",
+        "HEATING_ELEMENT_FAULT"
+      ],
+      "warranty_filters": [
+        "OUT_OF_WARRANTY"
+      ],
+      "city_tiers": [
+        "T1",
+        "T2",
+        "T3"
+      ],
       "priority_boost": 8,
-      "enabled": true
+      "enabled": true,
+      "pricing": {
+        "price_adjustment_bps": -800
+      }
     },
     {
       "rule_id": "rule_ortho_warranty_upsell",
@@ -89,10 +118,16 @@
       "start_utc": "2026-10-01T00:00:00Z",
       "end_utc": "2026-12-31T00:00:00Z",
       "fault_filters": [],
-      "warranty_filters": ["OUT_OF_WARRANTY"],
+      "warranty_filters": [
+        "OUT_OF_WARRANTY"
+      ],
       "city_tiers": [],
       "priority_boost": 5,
-      "enabled": true
+      "enabled": true,
+      "pricing": {
+        "price_adjustment_bps": 0,
+        "extended_warranty_discount_bps": 800
+      }
     },
     {
       "rule_id": "rule_ortho_itemized_breakdown",
@@ -109,7 +144,10 @@
       "warranty_filters": [],
       "city_tiers": [],
       "priority_boost": 4,
-      "enabled": true
+      "enabled": true,
+      "pricing": {
+        "price_adjustment_bps": 0
+      }
     }
   ]
 }

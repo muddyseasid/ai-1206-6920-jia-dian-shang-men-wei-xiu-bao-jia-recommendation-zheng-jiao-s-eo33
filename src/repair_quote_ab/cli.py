@@ -50,6 +50,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     oos_p = sub.add_parser("eval-oos", help="Probe repair request JSON for OOD and traffic pollution")
     oos_p.add_argument("--input", required=True)
+
+    budget_p = sub.add_parser("price-budget", help="Show experiment subsidy budget and pricing policy")
+    budget_p.add_argument("--experiment-id", default="exp_baseline_safe")
+
+    rec_p = sub.add_parser("reconcile", help="Recompute an old quote from its recorded layer snapshot")
+    rec_p.add_argument("--decision-id", default=None)
+    rec_p.add_argument("--input", default=None, help="JSON file holding a decision_id or snapshot")
     return parser
 
 
@@ -150,6 +157,35 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             results.append(diag.to_dict())
         print(json.dumps({"results": results}, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "price-budget":
+        print(
+            json.dumps(
+                {
+                    "budget": engine.pricing.get_budget_state(args.experiment_id),
+                    "pricing_policy": engine.pricing.policy.to_dict(),
+                    "reservation_chain": engine.pricing.verify_chain(),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.command == "reconcile":
+        decision_id = args.decision_id
+        snapshot = None
+        if args.input:
+            payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
+            decision_id = payload.get("decision_id", decision_id)
+            snapshot = payload.get("snapshot") or (payload if "base_quote_cents" in payload else None)
+        result = (
+            engine.pricing.reconcile_snapshot(snapshot).to_dict()
+            if snapshot is not None
+            else engine.reconcile_quote(str(decision_id))
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
 
     return 1

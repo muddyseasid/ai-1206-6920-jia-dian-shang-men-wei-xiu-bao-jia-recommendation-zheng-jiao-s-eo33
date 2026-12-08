@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import urllib.parse
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -27,6 +28,8 @@ ROUTES_MANIFEST: list[dict[str, str]] = [
     {"method": "POST", "path": "/api/ledger/export", "description": "Atomically export ledger snapshot via os.replace"},
     {"method": "POST", "path": "/api/oos/probe", "description": "Diagnose OOD faults and traffic contamination via Helmholtz free energy"},
     {"method": "POST", "path": "/api/ab/decide", "description": "Run full end-to-end quote recommendation A/B routing decision"},
+    {"method": "GET", "path": "/api/price/budget", "description": "Read experiment subsidy budget and pricing policy"},
+    {"method": "POST", "path": "/api/price/reconcile", "description": "Recompute an old quote from its recorded layer amounts"},
 ]
 
 
@@ -88,6 +91,25 @@ def create_request_handler(engine: RepairQuoteABEngine) -> type[BaseHTTPRequestH
                         "verification": verify,
                         "decisions": decisions,
                         "breaker_vouchers": vouchers,
+                        "price_reservation_chain": engine.pricing.verify_chain(),
+                    },
+                )
+                return
+            if path == "/api/price/budget":
+                params = {}
+                if "?" in self.path:
+                    query = self.path.split("?", 1)[1]
+                    for pair in query.split("&"):
+                        if "=" in pair:
+                            key, value = pair.split("=", 1)
+                            params[key] = urllib.parse.unquote(value)
+                experiment_id = params.get("experiment_id", "exp_baseline_safe")
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "budget": engine.pricing.get_budget_state(experiment_id),
+                        "pricing_policy": engine.pricing.policy.to_dict(),
+                        "reservation_chain": engine.pricing.verify_chain(),
                     },
                 )
                 return
@@ -196,6 +218,19 @@ def create_request_handler(engine: RepairQuoteABEngine) -> type[BaseHTTPRequestH
                         force_emergency_stop=bool(body.get("force_emergency_stop", False)),
                     )
                     self._send_json(HTTPStatus.OK, res)
+                    return
+
+                if path == "/api/price/reconcile":
+                    decision_id = str(body.get("decision_id") or "")
+                    if not decision_id:
+                        raise ValueError("decision_id is required")
+                    snapshot = body.get("snapshot")
+                    result = (
+                        engine.pricing.reconcile_snapshot(snapshot).to_dict()
+                        if snapshot is not None
+                        else engine.reconcile_quote(decision_id)
+                    )
+                    self._send_json(HTTPStatus.OK, result)
                     return
 
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})

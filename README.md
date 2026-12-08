@@ -14,6 +14,7 @@
 - `quote_exp_registry`：基于 SQLite WAL `BEGIN IMMEDIATE` 乐观锁的实验换版与回滚控制器，换版后计算新 `config_hash` 并广播失效下游缓存。
 - `repair_ab_ledger`：分流裁决单与熔断回切凭证 SHA-256 哈希链账本，支持同目录临时文件 + `os.replace` 原子快照导出。
 - `quote_oos_probe`：基于温度缩放校准与 Helmholtz 自由能的分布外工单及流量污染离线诊断探针。
+- `quote_price_margin`：按基准价 + 主策略 + 命中延保优惠计算推荐价，按配件成本核算毛利；毛利低于底线时以实验补贴预算补足差额，预算不足时优先收缩优惠、再退化基线参考价；同工单并发重试幂等重放不重复扣预算，并支持按报价当时各层实际生效金额复算旧报价。
 
 ## 快速运行
 
@@ -59,3 +60,7 @@ curl -s http://127.0.0.1:19420/healthz
 | `GET` | `/api/ledger/entries` | 读取并校验哈希链裁决单与熔断凭证 |
 | `POST` | `/api/ledger/export` | 原子导出账本 JSON 快照 |
 | `POST` | `/api/oos/probe` | 分布外故障工单与污染流量诊断 |
+| `GET` | `/api/price/budget` | 读取实验补贴预算、定价策略与补贴预留链校验状态 |
+| `POST` | `/api/price/reconcile` | 按报价当时各层实际生效金额复算旧报价 |
+
+`POST /api/ab/decide` 的响应新增 `price` 字段，包含 `recommended_quote_cents`、`margin_cents`、`subsidy_cents`、`discount_compressed`、`replayed` 以及完整的按层金额 `snapshot`，可直接用于事后对账。

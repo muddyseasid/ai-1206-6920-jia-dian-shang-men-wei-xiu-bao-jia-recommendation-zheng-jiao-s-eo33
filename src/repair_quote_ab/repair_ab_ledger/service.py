@@ -67,36 +67,57 @@ class RepairAbLedgerService:
         ood_rejected: bool,
         config_hash: str,
         created_at_utc: str | None = None,
+        price_snapshot: dict[str, Any] | None = None,
     ) -> DecisionVoucher:
         ts = created_at_utc or _utc_now_iso()
         buckets_json = json.dumps(assigned_buckets, sort_keys=True, ensure_ascii=False)
+        snapshot = dict(price_snapshot or {})
         with self.store.begin_immediate() as conn:
+            existing = conn.execute(
+                "SELECT * FROM ab_decisions WHERE decision_id = ?",
+                (decision_id,),
+            ).fetchone()
+            if existing is not None:
+                return DecisionVoucher(
+                    decision_id=str(existing["decision_id"]),
+                    ticket_id=str(existing["ticket_id"]),
+                    assigned_buckets=json.loads(existing["assigned_buckets_json"]),
+                    winning_layer=str(existing["winning_layer"]),
+                    winning_variant=str(existing["winning_variant"]),
+                    quote_strategy=str(existing["quote_strategy"]),
+                    fallback_used=bool(existing["fallback_used"]),
+                    ood_rejected=bool(existing["ood_rejected"]),
+                    config_hash=str(existing["config_hash"]),
+                    prev_hash=str(existing["prev_hash"]),
+                    entry_hash=str(existing["entry_hash"]),
+                    created_at_utc=str(existing["created_at_utc"]),
+                    price_snapshot=json.loads(existing["price_snapshot_json"] or "{}"),
+                )
             last = conn.execute(
                 "SELECT entry_hash FROM ab_decisions ORDER BY seq_id DESC LIMIT 1"
             ).fetchone()
             prev_hash = str(last["entry_hash"]) if last is not None else GENESIS_HASH
-            entry_hash = _canonical_sha256(
-                {
-                    "decision_id": decision_id,
-                    "ticket_id": ticket_id,
-                    "assigned_buckets": assigned_buckets,
-                    "winning_layer": winning_layer,
-                    "winning_variant": winning_variant,
-                    "quote_strategy": quote_strategy,
-                    "fallback_used": bool(fallback_used),
-                    "ood_rejected": bool(ood_rejected),
-                    "config_hash": config_hash,
-                    "prev_hash": prev_hash,
-                    "created_at_utc": ts,
-                }
+            entry_hash = self._decision_hash(
+                decision_id=decision_id,
+                ticket_id=ticket_id,
+                assigned_buckets=assigned_buckets,
+                winning_layer=winning_layer,
+                winning_variant=winning_variant,
+                quote_strategy=quote_strategy,
+                fallback_used=fallback_used,
+                ood_rejected=ood_rejected,
+                config_hash=config_hash,
+                prev_hash=prev_hash,
+                created_at_utc=ts,
+                price_snapshot=snapshot,
             )
             conn.execute(
                 """
                 INSERT INTO ab_decisions (
                     decision_id, ticket_id, assigned_buckets_json, winning_layer,
                     winning_variant, quote_strategy, fallback_used, ood_rejected,
-                    config_hash, prev_hash, entry_hash, created_at_utc
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    config_hash, prev_hash, entry_hash, created_at_utc, price_snapshot_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     decision_id,
@@ -111,6 +132,7 @@ class RepairAbLedgerService:
                     prev_hash,
                     entry_hash,
                     ts,
+                    json.dumps(snapshot, sort_keys=True, ensure_ascii=False),
                 ),
             )
         self._summary_cache = None
@@ -127,7 +149,42 @@ class RepairAbLedgerService:
             prev_hash=prev_hash,
             entry_hash=entry_hash,
             created_at_utc=ts,
+            price_snapshot=snapshot,
         )
+
+    @staticmethod
+    def _decision_hash(
+        *,
+        decision_id: str,
+        ticket_id: str,
+        assigned_buckets: dict[str, int],
+        winning_layer: str,
+        winning_variant: str,
+        quote_strategy: str,
+        fallback_used: bool,
+        ood_rejected: bool,
+        config_hash: str,
+        prev_hash: str,
+        created_at_utc: str,
+        price_snapshot: dict[str, Any],
+    ) -> str:
+        payload: dict[str, Any] = {
+            "decision_id": decision_id,
+            "ticket_id": ticket_id,
+            "assigned_buckets": assigned_buckets,
+            "winning_layer": winning_layer,
+            "winning_variant": winning_variant,
+            "quote_strategy": quote_strategy,
+            "fallback_used": bool(fallback_used),
+            "ood_rejected": bool(ood_rejected),
+            "config_hash": config_hash,
+            "prev_hash": prev_hash,
+            "created_at_utc": created_at_utc,
+        }
+        # Keep the pre-pricing hash format when no snapshot exists so legacy chains still verify.
+        if price_snapshot:
+            payload["price_snapshot"] = price_snapshot
+        return _canonical_sha256(payload)
 
     def record_breaker_voucher(
         self,
@@ -219,6 +276,7 @@ class RepairAbLedgerService:
                     prev_hash=str(r["prev_hash"]),
                     entry_hash=str(r["entry_hash"]),
                     created_at_utc=str(r["created_at_utc"]),
+                    price_snapshot=json.loads(r["price_snapshot_json"] or "{}"),
                 )
                 for r in rows
             ]
@@ -275,20 +333,19 @@ class RepairAbLedgerService:
         dec_valid = True
         expected_prev = GENESIS_HASH
         for d in decisions:
-            recomputed = _canonical_sha256(
-                {
-                    "decision_id": d.decision_id,
-                    "ticket_id": d.ticket_id,
-                    "assigned_buckets": d.assigned_buckets,
-                    "winning_layer": d.winning_layer,
-                    "winning_variant": d.winning_variant,
-                    "quote_strategy": d.quote_strategy,
-                    "fallback_used": d.fallback_used,
-                    "ood_rejected": d.ood_rejected,
-                    "config_hash": d.config_hash,
-                    "prev_hash": d.prev_hash,
-                    "created_at_utc": d.created_at_utc,
-                }
+            recomputed = self._decision_hash(
+                decision_id=d.decision_id,
+                ticket_id=d.ticket_id,
+                assigned_buckets=d.assigned_buckets,
+                winning_layer=d.winning_layer,
+                winning_variant=d.winning_variant,
+                quote_strategy=d.quote_strategy,
+                fallback_used=d.fallback_used,
+                ood_rejected=d.ood_rejected,
+                config_hash=d.config_hash,
+                prev_hash=d.prev_hash,
+                created_at_utc=d.created_at_utc,
+                price_snapshot=d.price_snapshot,
             )
             if d.prev_hash != expected_prev or d.entry_hash != recomputed:
                 dec_valid = False

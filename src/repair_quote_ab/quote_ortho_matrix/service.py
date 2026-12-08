@@ -36,6 +36,21 @@ def intervals_overlap_half_open(a_start: float, a_end: float, b_start: float, b_
     return a_start < b_end and b_start < a_end
 
 
+def _layer_outcome(rule: ExperimentRule, role: str) -> dict[str, object]:
+    """Project a rule into its immutable effective-layer pricing outcome record."""
+    return {
+        "rule_id": rule.rule_id,
+        "experiment_id": rule.experiment_id,
+        "layer_id": rule.layer_id,
+        "variant_id": rule.variant_id,
+        "domain_type": rule.domain_type,
+        "quote_strategy": rule.quote_strategy,
+        "role": role,
+        "price_adjustment_bps": int(rule.price_adjustment_bps),
+        "extended_warranty_discount_bps": int(rule.extended_warranty_discount_bps),
+    }
+
+
 class QuoteOrthoMatrixService:
     """Arbitrates global emergency stops, mutex domains, orthogonal layers, and baseline fallbacks."""
 
@@ -230,6 +245,7 @@ class QuoteOrthoMatrixService:
         conflicts: list[MatrixConflictRecord] = []
         suppressed: list[str] = []
         active_ortho: dict[str, str] = {}
+        active_rule_by_layer: dict[str, ExperimentRule] = {}
 
         if primary.domain_type == "GLOBAL_EMERGENCY_STOP":
             for loser in matched[1:]:
@@ -260,6 +276,7 @@ class QuoteOrthoMatrixService:
                         )
                     else:
                         active_ortho[loser.layer_id] = loser.variant_id
+                        active_rule_by_layer[loser.layer_id] = loser
                 else:
                     suppressed.append(loser.rule_id)
                     conflicts.append(
@@ -275,9 +292,11 @@ class QuoteOrthoMatrixService:
             # Primary is ORTHO_LAYER or BASELINE_FALLBACK
             if primary.domain_type == "ORTHO_LAYER":
                 active_ortho[primary.layer_id] = primary.variant_id
+                active_rule_by_layer[primary.layer_id] = primary
             for candidate in matched[1:]:
                 if candidate.domain_type == "ORTHO_LAYER" and candidate.layer_id not in active_ortho:
                     active_ortho[candidate.layer_id] = candidate.variant_id
+                    active_rule_by_layer[candidate.layer_id] = candidate
                 else:
                     suppressed.append(candidate.rule_id)
                     conflicts.append(
@@ -289,6 +308,12 @@ class QuoteOrthoMatrixService:
                             reason="LOWER_PRIORITY_OR_DUPLICATE_LAYER",
                         )
                     )
+
+        outcomes: list[dict[str, object]] = [_layer_outcome(primary, "PRIMARY")]
+        for layer_id in sorted(active_rule_by_layer):
+            if layer_id == primary.layer_id:
+                continue
+            outcomes.append(_layer_outcome(active_rule_by_layer[layer_id], "ORTHO_SUPPORT"))
 
         return ArbitrationDecision(
             ticket_id=req.ticket_id,
@@ -305,4 +330,5 @@ class QuoteOrthoMatrixService:
             fallback_used=(primary.domain_type in {"GLOBAL_EMERGENCY_STOP", "BASELINE_FALLBACK"}),
             config_hash=self._active_config_hash,
             cache_rebuilt=rebuilt,
+            matched_rules=tuple(outcomes),
         )
