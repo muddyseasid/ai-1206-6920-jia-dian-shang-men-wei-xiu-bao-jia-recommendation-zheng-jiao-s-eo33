@@ -1,0 +1,67 @@
+{
+  "description": "真实家电上门维修报价推荐请求混合样本（含别名、时区混用、OOD商用机型与污染特征）",
+  "requests": [
+    {
+      "ticket_id": "WO-20261118-001",
+      "appliance_type": "空调",
+      "fault_category": "压缩机不启动",
+      "city_code": "SH-021",
+      "city_tier": "T1",
+      "warranty_status": "保外",
+      "estimated_parts_cents": 48000,
+      "base_quote_cents": 68000,
+      "request_ts_utc": "2026-11-18T10:15:00+08:00",
+      "feature_logits": [3.6, 1.4, 0.3, -1.2]
+    },
+    {
+      "ticket_id": "WO-20261118-002",
+      "appliance_type": "WASHING_MACHINE",
+      "fault_category": "内筒轴承异响",
+      "city_code": "HZ-0571",
+      "city_tier": "T2",
+      "warranty_status": "OUT_OF_WARRANTY",
+      "estimated_parts_cents": 32000,
+      "base_quote_cents": 52000,
+      "request_ts_utc": "2026-11-18T02:15:00Z",
+      "feature_logits": [2.9, 1.8, -0.4, -0.9]
+    },
+    {
+      "ticket_id": "WO-20261118-003",
+      "appliance_type": "REFRIGERATOR",
+      "fault_category": "制冷剂泄露",
+      "city_code": "CD-028",
+      "city_tier": "T2",
+      "warranty_status": "EXTENDED_WARRANTY",
+      "estimated_parts_cents": 26000,
+      "base_quote_cents": 43000,
+      "request_ts_utc": "2026-11-18T11:30:00+08:00",
+      "feature_logits": [3.2, 0.9, -0.1, -1.5]
+    },
+    {
+      "ticket_id": "WO-20261118-004-OOD",
+      "appliance_type": "COMMERCIAL_CHILLER_VRF",
+      "fault_category": "INDUSTRIAL_COOLING_TOWER_LEAK",
+      "city_code": "SZ-0755",
+      "city_tier": "T1",
+      "warranty_status": "OUT_OF_WARRANTY",
+      "estimated_parts_cents": 1250000,
+      "base_quote_cents": 1580000,
+      "request_ts_utc": "2026-11-18T04:00:00Z",
+      "feature_logits": [0.12, 0.11, 0.09, 0.10]
+    },
+    {
+      "ticket_id": "WO-20261118-005-DIRTY",
+      "appliance_type": "热水器",
+      "fault_category": "加热管故障",
+      "city_code": "WH-027",
+      "city_tier": "T2",
+      "warranty_status": "IN_WARRANTY",
+      "estimated_parts_cents": -500,
+      "base_quote_cents": 22000,
+      "request_ts_utc": "2026-11-18T05:20:00Z",
+      "feature_logits": [0.25, 0.24, 0.23, 0.22],
+      "observed_bucket_count": 3,
+      "expected_bucket_count": 1
+    }
+  ]
+}

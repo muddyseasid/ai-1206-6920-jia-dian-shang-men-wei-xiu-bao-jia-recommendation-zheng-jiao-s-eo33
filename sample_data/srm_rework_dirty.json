@@ -1,0 +1,27 @@
+{
+  "description": "7日返修率、客诉率、SRM流量失衡与大偏移零方差监控样本",
+  "srm_healthy": [
+    {"variant_id": "control_standard_quote", "observed_count": 502, "expected_ratio": 0.5},
+    {"variant_id": "treatment_tiered_flat", "observed_count": 498, "expected_ratio": 0.5}
+  ],
+  "srm_skewed": [
+    {"variant_id": "control_standard_quote", "observed_count": 680, "expected_ratio": 0.5},
+    {"variant_id": "treatment_tiered_flat", "observed_count": 320, "expected_ratio": 0.5}
+  ],
+  "rework_welford_large_offset": [
+    100000.001, 100000.002, 100000.0015, 100000.0025, 100000.0018, 100000.0022
+  ],
+  "rework_welford_zero_variance": [
+    0.045, 0.045, 0.045, 0.045, 0.045
+  ],
+  "breaker_spike_sample": {
+    "experiment_id": "exp_tiered_flat_quote_v2",
+    "variant_id": "treatment_tiered_flat",
+    "window_days": 7,
+    "sample_count": 240,
+    "rework_count_7d": 34,
+    "complaint_count_7d": 14,
+    "srm_skewed": false,
+    "observed_at_utc": "2026-11-18T08:00:00Z"
+  }
+}

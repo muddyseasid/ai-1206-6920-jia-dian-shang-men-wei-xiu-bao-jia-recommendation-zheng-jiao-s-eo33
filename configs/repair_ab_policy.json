@@ -1,0 +1,40 @@
+{
+  "policy_id": "appliance_repair_ab_policy_v1",
+  "total_buckets": 1000,
+  "srm_alpha": 0.001,
+  "welford_eps": 1e-9,
+  "breaker_policy": {
+    "max_rework_rate_7d": 0.08,
+    "max_complaint_rate_7d": 0.035,
+    "warning_ratio": 0.75,
+    "min_samples_to_trip": 30,
+    "cooldown_seconds": 3600
+  },
+  "oos_policy": {
+    "temperature": 1.45,
+    "max_free_energy": -2.45,
+    "min_calibrated_confidence": 0.45,
+    "max_parts_cents": 650000,
+    "allowed_appliances": [
+      "AIR_CONDITIONER",
+      "REFRIGERATOR",
+      "WASHING_MACHINE",
+      "WATER_HEATER",
+      "RANGE_HOOD",
+      "DISHWASHER"
+    ],
+    "allowed_fault_categories": [
+      "COMPRESSOR_FAILURE",
+      "INVERTER_BOARD_FAULT",
+      "REFRIGERANT_LEAK",
+      "DRUM_BEARING_NOISE",
+      "HEATING_ELEMENT_FAULT",
+      "DRAIN_PUMP_CLOG",
+      "THERMOSTAT_DRIFT"
+    ]
+  },
+  "uplift_policy": {
+    "temperature": 1.2,
+    "significance_alpha": 0.05
+  }
+}

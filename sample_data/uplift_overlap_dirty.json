@@ -1,0 +1,44 @@
+{
+  "description": "极端Logits溢出防护、空样本桶安全评估与重叠时间窗脏规则集",
+  "extreme_logits": [480.0, 482.5, -490.0, 479.0],
+  "control_samples": [
+    {"sample_id": "c1", "bucket_key": "T1_OUT", "logits": [1.8, 0.4], "converted": 1, "margin_cents": 16500},
+    {"sample_id": "c2", "bucket_key": "T1_OUT", "logits": [0.9, 1.2], "converted": 0, "margin_cents": 0},
+    {"sample_id": "c3", "bucket_key": "T1_OUT", "logits": [1.5, 0.7], "converted": 1, "margin_cents": 14200},
+    {"sample_id": "c4", "bucket_key": "T1_OUT", "logits": [0.5, 1.4], "converted": 0, "margin_cents": 0}
+  ],
+  "treatment_samples": [
+    {"sample_id": "t1", "bucket_key": "T1_OUT", "logits": [2.4, 0.1], "converted": 1, "margin_cents": 19500},
+    {"sample_id": "t2", "bucket_key": "T1_OUT", "logits": [2.1, 0.3], "converted": 1, "margin_cents": 18200},
+    {"sample_id": "t3", "bucket_key": "T1_OUT", "logits": [1.9, 0.5], "converted": 1, "margin_cents": 17600},
+    {"sample_id": "t4", "bucket_key": "T1_OUT", "logits": [0.6, 1.1], "converted": 0, "margin_cents": 0}
+  ],
+  "overlapping_dirty_rules": [
+    {
+      "rule_id": "rule_overlap_a",
+      "experiment_id": "exp_winter_promo_a",
+      "layer_id": "layer_mutex_pricing",
+      "domain_type": "MUTEX_DOMAIN",
+      "variant_id": "promo_a",
+      "quote_strategy": "WINTER_DISCOUNT_A",
+      "bucket_start": 0,
+      "bucket_end": 400,
+      "start_utc": "2026-11-10T00:00:00Z",
+      "end_utc": "2026-11-20T00:00:00Z",
+      "enabled": true
+    },
+    {
+      "rule_id": "rule_overlap_b",
+      "experiment_id": "exp_winter_promo_b",
+      "layer_id": "layer_mutex_pricing",
+      "domain_type": "MUTEX_DOMAIN",
+      "variant_id": "promo_b",
+      "quote_strategy": "WINTER_DISCOUNT_B",
+      "bucket_start": 300,
+      "bucket_end": 600,
+      "start_utc": "2026-11-15T08:00:00+08:00",
+      "end_utc": "2026-11-25T00:00:00Z",
+      "enabled": true
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+{
+  "layers": [
+    {
+      "layer_id": "layer_safety_stop",
+      "salt": "salt_safety_2026_q4",
+      "domain_type": "GLOBAL_EMERGENCY_STOP",
+      "description": "全局报价安全急停层"
+    },
+    {
+      "layer_id": "layer_mutex_pricing",
+      "salt": "salt_mutex_pricing_2026_q4",
+      "domain_type": "MUTEX_DOMAIN",
+      "description": "核心报价策略互斥域"
+    },
+    {
+      "layer_id": "layer_ortho_bundle",
+      "salt": "salt_ortho_bundle_2026_q4",
+      "domain_type": "ORTHO_LAYER",
+      "description": "延保与保养包正交实验层"
+    },
+    {
+      "layer_id": "layer_ortho_copy",
+      "salt": "salt_ortho_copy_2026_q4",
+      "domain_type": "ORTHO_LAYER",
+      "description": "明细透明展示正交实验层"
+    }
+  ],
+  "rules": [
+    {
+      "rule_id": "rule_baseline_safe_quote",
+      "experiment_id": "exp_baseline_safe",
+      "layer_id": "layer_mutex_pricing",
+      "domain_type": "BASELINE_FALLBACK",
+      "variant_id": "control_standard_quote",
+      "quote_strategy": "STANDARD_LABOR_PLUS_PARTS",
+      "bucket_start": 0,
+      "bucket_end": 1000,
+      "start_utc": "2026-01-01T00:00:00Z",
+      "end_utc": "2027-01-01T00:00:00Z",
+      "fault_filters": [],
+      "warranty_filters": [],
+      "city_tiers": [],
+      "priority_boost": 0,
+      "enabled": true
+    },
+    {
+      "rule_id": "rule_mutex_tiered_flat_quote",
+      "experiment_id": "exp_tiered_flat_quote_v2",
+      "layer_id": "layer_mutex_pricing",
+      "domain_type": "MUTEX_DOMAIN",
+      "variant_id": "treatment_tiered_flat",
+      "quote_strategy": "TIERED_FLAT_FEE_QUOTE",
+      "bucket_start": 0,
+      "bucket_end": 500,
+      "start_utc": "2026-10-01T00:00:00Z",
+      "end_utc": "2026-12-31T00:00:00Z",
+      "fault_filters": ["COMPRESSOR_FAILURE", "INVERTER_BOARD_FAULT", "REFRIGERANT_LEAK"],
+      "warranty_filters": ["OUT_OF_WARRANTY", "EXTENDED_WARRANTY"],
+      "city_tiers": ["T1", "T2"],
+      "priority_boost": 10,
+      "enabled": true
+    },
+    {
+      "rule_id": "rule_mutex_tradein_nudge",
+      "experiment_id": "exp_old_unit_tradein",
+      "layer_id": "layer_mutex_pricing",
+      "domain_type": "MUTEX_DOMAIN",
+      "variant_id": "treatment_tradein_nudge",
+      "quote_strategy": "REPAIR_OR_TRADEIN_SPLIT",
+      "bucket_start": 500,
+      "bucket_end": 850,
+      "start_utc": "2026-10-01T00:00:00Z",
+      "end_utc": "2026-12-31T00:00:00Z",
+      "fault_filters": ["DRUM_BEARING_NOISE", "HEATING_ELEMENT_FAULT"],
+      "warranty_filters": ["OUT_OF_WARRANTY"],
+      "city_tiers": ["T1", "T2", "T3"],
+      "priority_boost": 8,
+      "enabled": true
+    },
+    {
+      "rule_id": "rule_ortho_warranty_upsell",
+      "experiment_id": "exp_warranty_upsell_q4",
+      "layer_id": "layer_ortho_bundle",
+      "domain_type": "ORTHO_LAYER",
+      "variant_id": "treatment_one_year_care",
+      "quote_strategy": "QUOTE_WITH_ONE_YEAR_CARE",
+      "bucket_start": 0,
+      "bucket_end": 500,
+      "start_utc": "2026-10-01T00:00:00Z",
+      "end_utc": "2026-12-31T00:00:00Z",
+      "fault_filters": [],
+      "warranty_filters": ["OUT_OF_WARRANTY"],
+      "city_tiers": [],
+      "priority_boost": 5,
+      "enabled": true
+    },
+    {
+      "rule_id": "rule_ortho_itemized_breakdown",
+      "experiment_id": "exp_itemized_parts_view",
+      "layer_id": "layer_ortho_copy",
+      "domain_type": "ORTHO_LAYER",
+      "variant_id": "treatment_itemized_parts",
+      "quote_strategy": "TRANSPARENT_PARTS_BREAKDOWN",
+      "bucket_start": 250,
+      "bucket_end": 750,
+      "start_utc": "2026-10-01T00:00:00Z",
+      "end_utc": "2026-12-31T00:00:00Z",
+      "fault_filters": [],
+      "warranty_filters": [],
+      "city_tiers": [],
+      "priority_boost": 4,
+      "enabled": true
+    }
+  ]
+}

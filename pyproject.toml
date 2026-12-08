@@ -1,0 +1,15 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "repair-quote-ab"
+version = "0.1.0"
+description = "Home appliance on-site repair quote orthogonal A/B routing and rework-rate circuit breaker engine"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

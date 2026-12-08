@@ -1,0 +1,19 @@
+services:
+  repair-quote-ab:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "19420:8000"
+    environment:
+      REPAIR_AB_HOST: "0.0.0.0"
+      REPAIR_AB_PORT: "8000"
+      REPAIR_AB_DB_PATH: "/tmp/repair_quote_ab.sqlite3"
+      REPAIR_AB_LEDGER_EXPORT_PATH: "/tmp/repair_ab_ledger_snapshot.json"
+      REPAIR_AB_POLICY_PATH: "/app/configs/repair_ab_policy.json"
+      REPAIR_AB_LAYERS_PATH: "/app/configs/experiment_layers.json"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
